@@ -1,0 +1,103 @@
+openapi: 3.0.3
+info:
+  title: TourneyHub Feed API
+  version: 1.0.0
+  description: >-
+    Лента событий турниров. Обновления в реальном времени приходят через SignalR-хаб
+    `/hubs/feed` (не описывается в OpenAPI): токен передаётся в query-параметре
+    `access_token`, клиент вызывает `JoinTournament(tournamentId)` /
+    `LeaveTournament(tournamentId)` и получает сообщение `FeedEvent` с телом FeedEventDto.
+    Без подписки на турнир клиент получает события группы `global`.
+servers:
+  - url: http://localhost:5000
+    description: через API Gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Feed
+
+paths:
+  /api/feed:
+    get:
+      tags: [Feed]
+      summary: Лента событий (новые сверху, курсорная пагинация)
+      parameters:
+        - name: tournamentId
+          in: query
+          description: Если не задан — общая лента
+          schema: { type: string, format: uuid }
+        - name: before
+          in: query
+          description: Вернуть события старше этой даты (для подгрузки)
+          schema: { type: string, format: date-time }
+        - name: take
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FeedEventDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    FeedEventType:
+      type: string
+      enum:
+        - TournamentStarted
+        - RoundCreated
+        - MatchResultReported
+        - MatchDisputed
+        - MatchFinalized
+        - RatingChanged
+        - TournamentCompleted
+
+    FeedEventDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/FeedEventType' }
+        tournamentId: { type: string, format: uuid, nullable: true }
+        text: { type: string, example: 'Alice победила Bob со счётом 2:1' }
+        payload:
+          type: object
+          additionalProperties: true
+          description: Исходные данные события
+        createdAt: { type: string, format: date-time }
+
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Unauthorized:
+      description: Нет или неверный токен
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }

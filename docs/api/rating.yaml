@@ -1,0 +1,237 @@
+openapi: 3.0.3
+info:
+  title: TourneyHub Rating API
+  version: 1.0.0
+  description: Рейтинг Эло (общий и сезонный), история изменений, таблица лидеров, сезоны.
+servers:
+  - url: http://localhost:5000
+    description: через API Gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Ratings
+  - name: Seasons
+
+paths:
+  /api/ratings:
+    get:
+      tags: [Ratings]
+      summary: Текущие рейтинги списка игроков (используется для посева)
+      parameters:
+        - name: playerIds
+          in: query
+          required: true
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 128
+            items: { type: string, format: uuid }
+        - name: seasonId
+          in: query
+          description: Если не задан — общий рейтинг
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Игроки без рейтинга возвращаются со стартовым значением 1500
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PlayerRatingShortDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/ratings/leaderboard:
+    get:
+      tags: [Ratings]
+      summary: Таблица лидеров (кэш Redis, 60 с)
+      parameters:
+        - name: seasonId
+          in: query
+          description: Если не задан — общий рейтинг
+          schema: { type: string, format: uuid }
+        - name: top
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LeaderboardEntryDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/ratings/players/{playerId}:
+    get:
+      tags: [Ratings]
+      summary: Рейтинг игрока и история изменений
+      parameters:
+        - name: playerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: historyTake
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerRatingDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/seasons:
+    get:
+      tags: [Seasons]
+      summary: Список сезонов
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SeasonDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Seasons]
+      summary: Создание сезона (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSeasonRequest' }
+      responses:
+        '201':
+          description: Сезон создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeasonDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Даты пересекаются с существующим сезоном
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PlayerRatingShortDto:
+      type: object
+      properties:
+        playerId: { type: string, format: uuid }
+        rating: { type: integer, example: 1500 }
+
+    RatingValueDto:
+      type: object
+      properties:
+        seasonId: { type: string, format: uuid, nullable: true, description: null — общий рейтинг }
+        value: { type: integer }
+        gamesPlayed: { type: integer }
+        wins: { type: integer }
+        draws: { type: integer }
+        losses: { type: integer }
+
+    RatingChangeDto:
+      type: object
+      properties:
+        matchId: { type: string, format: uuid }
+        seasonId: { type: string, format: uuid, nullable: true }
+        before: { type: integer }
+        after: { type: integer }
+        delta: { type: integer }
+        reverted: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    PlayerRatingDto:
+      type: object
+      properties:
+        playerId: { type: string, format: uuid }
+        displayName: { type: string }
+        overall: { $ref: '#/components/schemas/RatingValueDto' }
+        currentSeason:
+          allOf:
+            - $ref: '#/components/schemas/RatingValueDto'
+          nullable: true
+        history:
+          type: array
+          items: { $ref: '#/components/schemas/RatingChangeDto' }
+
+    LeaderboardEntryDto:
+      type: object
+      properties:
+        rank: { type: integer }
+        playerId: { type: string, format: uuid }
+        displayName: { type: string }
+        rating: { type: integer }
+        gamesPlayed: { type: integer }
+        wins: { type: integer }
+        draws: { type: integer }
+        losses: { type: integer }
+
+    SeasonDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        isActive: { type: boolean }
+
+    CreateSeasonRequest:
+      type: object
+      required: [name, startsOn, endsOn]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 50, example: Зима 2026/27 }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date, description: Должна быть позже startsOn }
+
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Unauthorized:
+      description: Нет или неверный токен
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    NotFound:
+      description: Не найдено
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
