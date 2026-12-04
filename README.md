@@ -18,9 +18,14 @@
 
 ## Архитектура
 
-Сервисы: Identity, Tournaments, Matches, Rating, Feed + шлюз YARP и Blazor-клиент.
+```
+Blazor WASM ──► Gateway (YARP) ──► Identity | Tournaments | Matches | Rating | Feed
+                                        │            │          │        │
+                                        └────── RabbitMQ (события, Saga) ┘
+PostgreSQL (БД на сервис) · Redis (лидерборд) · SignalR (лента в реальном времени)
+```
 
-Подробно: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) *(появится на этапе проектирования)*
+Подробно: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Быстрый старт
 
