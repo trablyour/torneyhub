@@ -1,0 +1,365 @@
+openapi: 3.0.3
+info:
+  title: TourneyHub Tournaments API
+  version: 1.0.0
+  description: Турниры, регистрация участников, посев, генерация сеток и турнирная таблица.
+servers:
+  - url: http://localhost:5000
+    description: через API Gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Tournaments
+  - name: Participants
+  - name: Bracket
+
+paths:
+  /api/tournaments:
+    get:
+      tags: [Tournaments]
+      summary: Список турниров
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/TournamentStatus' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TournamentPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Tournaments]
+      summary: Создание турнира (Organizer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTournamentRequest' }
+      responses:
+        '201':
+          description: Турнир создан, статус Registration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TournamentDetailsDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/tournaments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Tournaments]
+      summary: Карточка турнира с участниками
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TournamentDetailsDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Tournaments]
+      summary: Изменение турнира до старта (владелец)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTournamentRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TournamentDetailsDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/tournaments/{id}/cancel:
+    post:
+      tags: [Tournaments]
+      summary: Отмена турнира (владелец)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Турнир отменён }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/tournaments/{id}/participants:
+    post:
+      tags: [Participants]
+      summary: Запись текущего игрока на турнир
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '201':
+          description: Игрок записан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ParticipantDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Регистрация закрыта, мест нет или игрок уже записан
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  /api/tournaments/{id}/participants/me:
+    delete:
+      tags: [Participants]
+      summary: Отказ от участия до старта
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Участие отменено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/tournaments/{id}/start:
+    post:
+      tags: [Bracket]
+      summary: Старт турнира — посев по рейтингу и генерация сетки (владелец)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Турнир запущен, возвращается сетка
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BracketDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Турнир уже запущен или участников меньше двух
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+  /api/tournaments/{id}/bracket:
+    get:
+      tags: [Bracket]
+      summary: Сетка турнира (туры и пары)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BracketDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/tournaments/{id}/standings:
+    get:
+      tags: [Bracket]
+      summary: Турнирная таблица
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/StandingDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    TournamentFormat:
+      type: string
+      enum: [SingleElimination, RoundRobin, Swiss]
+
+    TournamentStatus:
+      type: string
+      enum: [Registration, InProgress, Completed, Cancelled]
+
+    CreateTournamentRequest:
+      type: object
+      required: [name, format, maxParticipants]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 100, example: Зимний кубок }
+        format: { $ref: '#/components/schemas/TournamentFormat' }
+        maxParticipants: { type: integer, minimum: 2, maximum: 128, example: 8 }
+        swissRounds:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Только для Swiss. Если не задано — ⌈log₂N⌉ по числу участников
+        seasonId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Если не задан — текущий активный сезон
+
+    UpdateTournamentRequest:
+      allOf:
+        - $ref: '#/components/schemas/CreateTournamentRequest'
+
+    TournamentDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        format: { $ref: '#/components/schemas/TournamentFormat' }
+        status: { $ref: '#/components/schemas/TournamentStatus' }
+        maxParticipants: { type: integer }
+        participantsCount: { type: integer }
+        swissRounds: { type: integer, nullable: true }
+        seasonId: { type: string, format: uuid, nullable: true }
+        organizerId: { type: string, format: uuid }
+        winnerId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    TournamentDetailsDto:
+      allOf:
+        - $ref: '#/components/schemas/TournamentDto'
+        - type: object
+          properties:
+            participants:
+              type: array
+              items: { $ref: '#/components/schemas/ParticipantDto' }
+
+    TournamentPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TournamentDto' }
+        total: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+
+    ParticipantDto:
+      type: object
+      properties:
+        playerId: { type: string, format: uuid }
+        displayName: { type: string }
+        seed: { type: integer, nullable: true, description: Заполняется при старте }
+        ratingAtStart: { type: integer, nullable: true }
+        registeredAt: { type: string, format: date-time }
+
+    BracketDto:
+      type: object
+      properties:
+        tournamentId: { type: string, format: uuid }
+        format: { $ref: '#/components/schemas/TournamentFormat' }
+        rounds:
+          type: array
+          items: { $ref: '#/components/schemas/RoundDto' }
+
+    RoundDto:
+      type: object
+      properties:
+        number: { type: integer }
+        status:
+          type: string
+          enum: [Pending, InProgress, Completed]
+        pairings:
+          type: array
+          items: { $ref: '#/components/schemas/PairingDto' }
+
+    PairingDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        playerAId: { type: string, format: uuid, nullable: true }
+        playerAName: { type: string, nullable: true }
+        playerBId: { type: string, format: uuid, nullable: true, description: null — bye }
+        playerBName: { type: string, nullable: true }
+        winnerId: { type: string, format: uuid, nullable: true }
+        scoreA: { type: number, nullable: true }
+        scoreB: { type: number, nullable: true }
+        matchId: { type: string, format: uuid, nullable: true }
+        status:
+          type: string
+          enum: [Pending, Scheduled, Completed]
+
+    StandingDto:
+      type: object
+      properties:
+        rank: { type: integer }
+        playerId: { type: string, format: uuid }
+        displayName: { type: string }
+        points: { type: number, description: 'победа 1, ничья 0.5, bye 1' }
+        wins: { type: integer }
+        draws: { type: integer }
+        losses: { type: integer }
+        buchholz: { type: number, description: 'Тай-брейк: сумма очков соперников' }
+
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Unauthorized:
+      description: Нет или неверный токен
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Forbidden:
+      description: Недостаточно прав или не владелец турнира
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    NotFound:
+      description: Не найдено
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Conflict:
+      description: Операция недопустима в текущем статусе турнира
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
