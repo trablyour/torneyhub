@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: TourneyHub Matches API
+  version: 1.0.0
+  description: >-
+    Матчи, ввод, подтверждение и оспаривание результата.
+    Подтверждённый результат обрабатывается сагой асинхронно (рейтинг → сетка),
+    поэтому confirm и resolve возвращают 202.
+servers:
+  - url: http://localhost:5000
+    description: через API Gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Matches
+
+paths:
+  /api/matches:
+    get:
+      tags: [Matches]
+      summary: Матчи турнира
+      parameters:
+        - name: tournamentId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: round
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/MatchStatus' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MatchDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/matches/{id}:
+    get:
+      tags: [Matches]
+      summary: Карточка матча
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/matches/{id}/result:
+    post:
+      tags: [Matches]
+      summary: Внести результат (участник матча)
+      description: Матч должен быть в статусе Scheduled. Ничья запрещена, если allowDraws = false.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScoreRequest' }
+      responses:
+        '200':
+          description: Результат внесён, статус ResultReported
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/matches/{id}/confirm:
+    post:
+      tags: [Matches]
+      summary: Подтвердить результат (соперник того, кто внёс)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '202':
+          description: Результат подтверждён, запущена обработка
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/matches/{id}/dispute:
+    post:
+      tags: [Matches]
+      summary: Оспорить результат (соперник того, кто внёс)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisputeRequest' }
+      responses:
+        '200':
+          description: Результат оспорен, статус Disputed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/matches/{id}/resolve:
+    post:
+      tags: [Matches]
+      summary: Разрешить спор, указать итоговый счёт (Organizer турнира)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScoreRequest' }
+      responses:
+        '202':
+          description: Спор разрешён, запущена обработка
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDto' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    MatchStatus:
+      type: string
+      enum: [Scheduled, ResultReported, Disputed, Confirmed, Finalized, Failed]
+
+    ScoreRequest:
+      type: object
+      required: [scoreA, scoreB]
+      properties:
+        scoreA: { type: integer, minimum: 0, example: 2 }
+        scoreB: { type: integer, minimum: 0, example: 1 }
+
+    DisputeRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+
+    MatchDto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        pairingId: { type: string, format: uuid }
+        roundNumber: { type: integer }
+        playerAId: { type: string, format: uuid }
+        playerAName: { type: string }
+        playerBId: { type: string, format: uuid }
+        playerBName: { type: string }
+        allowDraws: { type: boolean }
+        scoreA: { type: integer, nullable: true }
+        scoreB: { type: integer, nullable: true }
+        status: { $ref: '#/components/schemas/MatchStatus' }
+        reportedBy: { type: string, format: uuid, nullable: true }
+        reportedAt: { type: string, format: date-time, nullable: true }
+        disputeReason: { type: string, nullable: true }
+
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    ValidationError:
+      description: Ошибка валидации (например, ничья там, где она запрещена)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Unauthorized:
+      description: Нет или неверный токен
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Forbidden:
+      description: Пользователь не участник матча / не соперник / не организатор
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    NotFound:
+      description: Не найдено
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+    Conflict:
+      description: Операция недопустима в текущем статусе матча
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
