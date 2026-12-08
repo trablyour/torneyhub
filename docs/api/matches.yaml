@@ -7,7 +7,7 @@ info:
     Подтверждённый результат обрабатывается сагой асинхронно (рейтинг → сетка),
     поэтому confirm и resolve возвращают 202.
 servers:
-  - url: http://localhost:5000
+  - url: http://localhost:5050
     description: через API Gateway
 security:
   - bearerAuth: []

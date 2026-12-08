@@ -29,26 +29,24 @@ PostgreSQL (БД на сервис) · Redis (лидерборд) · SignalR (л
 
 ## Быстрый старт
 
-*Будет заполнено на этапе каркаса.*
-
 Требования: .NET SDK 10, Docker.
 
 ```bash
+git clone https://github.com/trablyour/Torneyhub.git
+cd Torneyhub
 docker compose up --build
 ```
 
-Адреса сервисов и порты — TBD.
+Файл `.env` не обязателен: без него используются dev-значения. Свои значения — `cp .env.example .env`.
 
-Тестовые учётные записи (только для демонстрации) — TBD.
+| Сервис | Адрес |
+|---|---|
+| Веб-клиент | http://localhost:5080 |
+| API Gateway | http://localhost:5050 |
+| Identity / Tournaments / Matches / Rating / Feed | http://localhost:5001–5005/swagger |
+| RabbitMQ Management | http://localhost:15672 (tourney / tourney_dev) |
 
-## Реализованная функциональность
-
-- [ ] Регистрация и вход, роли Admin / Organizer / Player
-- [ ] Создание турнира и регистрация участников
-- [ ] Генерация сетки: олимпийская, круговая, швейцарская
-- [ ] Ввод, подтверждение и оспаривание результата матча
-- [ ] Расчёт рейтинга Эло, сезонные рейтинги
-- [ ] Лента событий в реальном времени
+Тестовые учётные записи (только для демонстрации) — появятся на этапе 4.
 
 ## Тесты и CI
 
@@ -56,12 +54,18 @@ docker compose up --build
 dotnet test
 ```
 
+CI (GitHub Actions) на каждый push в `main` и Pull Request собирает решение, запускает тесты и собирает Docker-образы.
+
 ## Структура репозитория
 
 ```
-src/     сервисы, шлюз, клиент
-tests/   тестовые проекты
-docs/    план, архитектура, контракты API
+src/BuildingBlocks/   общие библиотеки (ServiceDefaults: логи, JWT, health checks, Swagger)
+src/Services/         микросервисы Identity, Tournaments, Matches, Rating, Feed
+src/Gateway/          API Gateway (YARP)
+src/Web/              клиент Blazor WebAssembly
+tests/                тестовые проекты
+deploy/               Dockerfile, nginx, init-скрипт PostgreSQL
+docs/                 план, архитектура, контракты API
 ```
 
 ## План работ

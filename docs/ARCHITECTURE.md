@@ -459,7 +459,7 @@ Docker Compose поднимает всё одной командой: `docker co
 | Контейнер | Порт на хосте | Назначение |
 |-----------|---------------|------------|
 | web | 5080 | Blazor WebAssembly (nginx) |
-| gateway | 5000 | API Gateway |
+| gateway | 5050 | API Gateway |
 | identity | 5001 | Swagger: `/swagger` |
 | tournaments | 5002 | |
 | matches | 5003 | |
@@ -468,6 +468,8 @@ Docker Compose поднимает всё одной командой: `docker co
 | postgres | 5432 | одна инстанция, 5 отдельных БД и пользователей |
 | rabbitmq | 5672, 15672 | брокер и веб-консоль |
 | redis | 6379 | кэш |
+
+Шлюз опубликован на порту 5050, а не 5000: на macOS порт 5000 занят системной службой AirPlay Receiver.
 
 Основные переменные окружения:
 
@@ -480,7 +482,7 @@ Docker Compose поднимает всё одной командой: `docker co
 | `Services__Rating` | Tournaments | `http://rating:8080` |
 | `Matches__AutoConfirmAfter` | Matches | `00:02:00` |
 
-Health checks: `/health/live` (процесс жив) и `/health/ready` (БД, RabbitMQ, Redis). Compose использует `ready` в `healthcheck`, сервисы стартуют после готовности инфраструктуры. Миграции EF Core применяются при старте сервиса, тестовые данные (пользователи, сезон, демо-турнир) — сидом.
+Health checks: `/health/live` (процесс жив) и `/health/ready` (БД, Redis; RabbitMQ — с этапа 4 через MassTransit). Compose ждёт готовности инфраструктуры по `healthcheck` у PostgreSQL, RabbitMQ и Redis, сервисы стартуют после неё. Миграции EF Core применяются при старте сервиса, тестовые данные (пользователи, сезон, демо-турнир) — сидом.
 
 Логи: Serilog, JSON в консоль, в каждой записи `CorrelationId` и имя сервиса. Correlation ID передаётся в HTTP-заголовке и в заголовках сообщений.
 

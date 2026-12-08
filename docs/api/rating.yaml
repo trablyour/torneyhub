@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Рейтинг Эло (общий и сезонный), история изменений, таблица лидеров, сезоны.
 servers:
-  - url: http://localhost:5000
+  - url: http://localhost:5050
     description: через API Gateway
 security:
   - bearerAuth: []

@@ -9,7 +9,7 @@ info:
     `LeaveTournament(tournamentId)` и получает сообщение `FeedEvent` с телом FeedEventDto.
     Без подписки на турнир клиент получает события группы `global`.
 servers:
-  - url: http://localhost:5000
+  - url: http://localhost:5050
     description: через API Gateway
 security:
   - bearerAuth: []
