@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TourneyHub.Identity.Api.Domain;
+using TourneyHub.Messaging;
 
 namespace TourneyHub.Identity.Api.Data;
 
@@ -17,5 +18,7 @@ public class AppIdentityDbContext(DbContextOptions<AppIdentityDbContext> options
             user.Property(u => u.DisplayName).HasMaxLength(50).IsRequired();
             user.HasIndex(u => u.DisplayName);
         });
+
+        builder.AddMessagingEntities();
     }
 }

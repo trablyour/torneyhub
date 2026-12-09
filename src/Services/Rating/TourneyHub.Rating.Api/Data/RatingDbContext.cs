@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TourneyHub.Rating.Api.Domain;
+using TourneyHub.Messaging;
 
 namespace TourneyHub.Rating.Api.Data;
 
@@ -32,5 +33,6 @@ public class RatingDbContext(DbContextOptions<RatingDbContext> options) : DbCont
             change.HasIndex(c => new { c.MatchId, c.PlayerId, c.SeasonId }).IsUnique();
             change.HasIndex(c => new { c.PlayerId, c.CreatedAt });
         });
+        builder.AddMessagingEntities(); 
     }
 }

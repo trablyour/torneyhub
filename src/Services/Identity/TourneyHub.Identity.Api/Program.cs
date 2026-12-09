@@ -4,6 +4,7 @@ using TourneyHub.Identity.Api.Auth;
 using TourneyHub.Identity.Api.Data;
 using TourneyHub.Identity.Api.Domain;
 using TourneyHub.ServiceDefaults;
+using TourneyHub.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +15,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default не задан.");
 
 builder.Services.AddDbContext<AppIdentityDbContext>(options => options.UseNpgsql(connectionString));
+builder.AddMessaging<AppIdentityDbContext>();
 
 builder.Services
     .AddIdentityCore<AppUser>(options =>
