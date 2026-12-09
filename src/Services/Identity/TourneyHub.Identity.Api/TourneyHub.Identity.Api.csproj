@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\TourneyHub.ServiceDefaults\TourneyHub.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\TourneyHub.Contracts\TourneyHub.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\TourneyHub.Messaging\TourneyHub.Messaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

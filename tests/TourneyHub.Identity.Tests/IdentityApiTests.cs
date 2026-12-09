@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using MassTransit.Testing;
+using TourneyHub.Contracts;
 using TourneyHub.Identity.Api.Data;
 using TourneyHub.Identity.Api.Dtos;
 using TourneyHub.ServiceDefaults;
@@ -24,6 +26,20 @@ public sealed class IdentityApiTests(IdentityApiFactory factory) : IClassFixture
         Assert.NotNull(body);
         Assert.False(string.IsNullOrEmpty(body.AccessToken));
         Assert.Equal(new[] { AppRoles.Player }, body.User.Roles);
+    }
+
+    [Fact]
+    public async Task Register_publishes_PlayerRegistered_event()
+    {
+        var userName = NewUserName();
+
+        var response = await _client.PostAsJsonAsync("/api/auth/register",
+            new RegisterRequest(userName, $"{userName}@test.local", IdentitySeeder.DemoPassword, "Событийный"));
+        var body = await response.Content.ReadFromJsonAsync<AuthResponse>();
+
+        var harness = factory.Services.GetTestHarness();
+        Assert.True(await harness.Published.Any<PlayerRegistered>(
+            x => x.Context.Message.PlayerId == body!.User.Id && x.Context.Message.DisplayName == "Событийный"));
     }
 
     [Fact]

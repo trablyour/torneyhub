@@ -1,6 +1,8 @@
+using MassTransit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using TourneyHub.Contracts;
 using TourneyHub.Identity.Api.Auth;
 using TourneyHub.Identity.Api.Domain;
 using TourneyHub.Identity.Api.Dtos;
@@ -14,6 +16,7 @@ namespace TourneyHub.Identity.Api.Controllers;
 public sealed class AuthController(
     UserManager<AppUser> userManager,
     ITokenService tokenService,
+    IPublishEndpoint publishEndpoint,
     TimeProvider timeProvider) : ControllerBase
 {
     [HttpPost("register")]
@@ -30,6 +33,10 @@ public sealed class AuthController(
             DisplayName = request.DisplayName.Trim(),
             RegisteredAt = timeProvider.GetUtcNow()
         };
+
+        // Outbox: событие добавляется в DbContext и сохраняется в одной транзакции с пользователем
+        // внутри CreateAsync. Если создание не удалось, событие никуда не уйдёт.
+        await publishEndpoint.Publish(new PlayerRegistered(user.Id, user.DisplayName, user.RegisteredAt));
 
         var result = await userManager.CreateAsync(user, request.Password);
         if (!result.Succeeded)
