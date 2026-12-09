@@ -3,7 +3,7 @@ ARG PROJECT
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY src/ src/
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages, sharing=locked \
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages,sharing=locked \
     dotnet publish "$PROJECT" -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
