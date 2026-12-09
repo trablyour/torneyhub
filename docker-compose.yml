@@ -1,0 +1,164 @@
+name: tourneyhub
+
+x-common-env: &common-env
+  Jwt__Key: ${JWT_KEY:-dev-only-signing-key-change-me-0123456789}
+  Jwt__Issuer: tourneyhub
+  Jwt__Audience: tourneyhub
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Username: ${RABBITMQ_USER:-tourney}
+  RabbitMq__Password: ${RABBITMQ_PASSWORD:-tourney_dev}
+
+x-service-deps: &service-deps
+  postgres:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_dev}
+      TOURNAMENTS_DB_PASSWORD: ${TOURNAMENTS_DB_PASSWORD:-tournaments_dev}
+      MATCHES_DB_PASSWORD: ${MATCHES_DB_PASSWORD:-matches_dev}
+      RATING_DB_PASSWORD: ${RATING_DB_PASSWORD:-rating_dev}
+      FEED_DB_PASSWORD: ${FEED_DB_PASSWORD:-feed_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-tourney}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-tourney_dev}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  identity:
+    build:
+      context: .
+      dockerfile: deploy/service.Dockerfile
+      args:
+        PROJECT: src/Services/Identity/TourneyHub.Identity.Api/TourneyHub.Identity.Api.csproj
+        ASSEMBLY: TourneyHub.Identity.Api
+    environment:
+      <<: *common-env
+      ConnectionStrings__Default: Host=postgres;Database=identity_db;Username=identity_user;Password=${IDENTITY_DB_PASSWORD:-identity_dev}
+    ports:
+      - "5001:8080"
+    depends_on: *service-deps
+
+  tournaments:
+    build:
+      context: .
+      dockerfile: deploy/service.Dockerfile
+      args:
+        PROJECT: src/Services/Tournaments/TourneyHub.Tournaments.Api/TourneyHub.Tournaments.Api.csproj
+        ASSEMBLY: TourneyHub.Tournaments.Api
+    environment:
+      <<: *common-env
+      ConnectionStrings__Default: Host=postgres;Database=tournaments_db;Username=tournaments_user;Password=${TOURNAMENTS_DB_PASSWORD:-tournaments_dev}
+      Services__Rating: http://rating:8080
+    ports:
+      - "5002:8080"
+    depends_on: *service-deps
+
+  matches:
+    build:
+      context: .
+      dockerfile: deploy/service.Dockerfile
+      args:
+        PROJECT: src/Services/Matches/TourneyHub.Matches.Api/TourneyHub.Matches.Api.csproj
+        ASSEMBLY: TourneyHub.Matches.Api
+    environment:
+      <<: *common-env
+      ConnectionStrings__Default: Host=postgres;Database=matches_db;Username=matches_user;Password=${MATCHES_DB_PASSWORD:-matches_dev}
+      Matches__AutoConfirmAfter: "00:02:00"
+    ports:
+      - "5003:8080"
+    depends_on: *service-deps
+
+  rating:
+    build:
+      context: .
+      dockerfile: deploy/service.Dockerfile
+      args:
+        PROJECT: src/Services/Rating/TourneyHub.Rating.Api/TourneyHub.Rating.Api.csproj
+        ASSEMBLY: TourneyHub.Rating.Api
+    environment:
+      <<: *common-env
+      ConnectionStrings__Default: Host=postgres;Database=rating_db;Username=rating_user;Password=${RATING_DB_PASSWORD:-rating_dev}
+      Redis__ConnectionString: redis:6379
+    ports:
+      - "5004:8080"
+    depends_on:
+      <<: *service-deps
+      redis:
+        condition: service_healthy
+
+  feed:
+    build:
+      context: .
+      dockerfile: deploy/service.Dockerfile
+      args:
+        PROJECT: src/Services/Feed/TourneyHub.Feed.Api/TourneyHub.Feed.Api.csproj
+        ASSEMBLY: TourneyHub.Feed.Api
+    environment:
+      <<: *common-env
+      ConnectionStrings__Default: Host=postgres;Database=feed_db;Username=feed_user;Password=${FEED_DB_PASSWORD:-feed_dev}
+    ports:
+      - "5005:8080"
+    depends_on: *service-deps
+
+  gateway:
+    build:
+      context: .
+      dockerfile: deploy/service.Dockerfile
+      args:
+        PROJECT: src/Gateway/TourneyHub.Gateway/TourneyHub.Gateway.csproj
+        ASSEMBLY: TourneyHub.Gateway
+    ports:
+      - "5050:8080"
+    depends_on:
+      - identity
+      - tournaments
+      - matches
+      - rating
+      - feed
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    ports:
+      - "5080:80"
+    depends_on:
+      - gateway
+
+volumes:
+  pgdata:
