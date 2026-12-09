@@ -29,9 +29,11 @@ public sealed class PostgresFixture : IDisposable
         db.SaveChanges();
     }
 
+    public string ConnectionString => _container.GetConnectionString();
+
     public RatingDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<RatingDbContext>()
-            .UseNpgsql(_container.GetConnectionString())
+            .UseNpgsql(ConnectionString)
             .Options);
 
     public void Dispose() => _container.DisposeAsync().AsTask().GetAwaiter().GetResult();

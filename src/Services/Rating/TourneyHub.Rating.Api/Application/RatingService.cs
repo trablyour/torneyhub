@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using TourneyHub.Rating.Api.Data;
 using TourneyHub.Rating.Api.Domain;
 using TourneyHub.Rating.Api.Dtos;
@@ -17,17 +16,21 @@ public sealed record ApplyMatchRequest(
 
 public sealed record MatchRatingResult(Guid MatchId, int DeltaA, int DeltaB, bool AlreadyApplied);
 
+/// <summary>
+/// Расчёт и хранение рейтингов. Конфликты при параллельной обработке (xmin, уникальный индекс)
+/// выбрасываются наружу: MassTransit повторяет обработку сообщения целиком (UseMessageRetry),
+/// и повторная попытка видит уже сохранённый результат.
+/// </summary>
 public sealed class RatingService(
     RatingDbContext db,
     ILeaderboardCache cache,
     TimeProvider timeProvider,
     ILogger<RatingService> logger)
 {
-    private const int MaxAttempts = 3;
     private const int LeaderboardCacheSize = 100;
     private static readonly Guid Overall = PlayerRating.OverallScope;
 
-    /// <summary>Создаёт стартовый общий рейтинг нового игрока (по событию PlayerRegistered).</summary>
+    /// <summary>Создаёт стартовый общий рейтинг нового игрока (по событию PlayerRegistered). Идемпотентно.</summary>
     public async Task EnsurePlayerAsync(Guid playerId, string displayName, CancellationToken ct = default)
     {
         var exists = await db.PlayerRatings.AnyAsync(r => r.PlayerId == playerId && r.SeasonId == Overall, ct);
@@ -37,16 +40,7 @@ public sealed class RatingService(
         }
 
         db.PlayerRatings.Add(new PlayerRating { PlayerId = playerId, SeasonId = Overall, DisplayName = displayName });
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
-        {
-            db.ChangeTracker.Clear(); // параллельно уже создали — это не ошибка
-        }
-
+        await db.SaveChangesAsync(ct);
         await cache.InvalidateAsync(Overall, ct);
     }
 
@@ -61,26 +55,43 @@ public sealed class RatingService(
             throw new ArgumentException("Игрок не может играть сам с собой.", nameof(request));
         }
 
-        for (var attempt = 1; ; attempt++)
+        var existing = await ExistingResultAsync(request, ct);
+        if (existing is not null)
         {
-            try
+            logger.LogInformation("Матч {MatchId} уже учтён в рейтинге, повтор пропущен", request.MatchId);
+            return existing;
+        }
+
+        var seasonId = request.SeasonId ?? await CurrentSeasonIdAsync(ct);
+        Guid[] scopes = seasonId is { } season ? [Overall, season] : [Overall];
+        var scoreA = EloCalculator.ScoreOfA(request.Outcome);
+        var now = timeProvider.GetUtcNow();
+        var (overallDeltaA, overallDeltaB) = (0, 0);
+
+        foreach (var scope in scopes)
+        {
+            var a = await GetOrCreateAsync(request.PlayerAId, request.PlayerAName, scope, ct);
+            var b = await GetOrCreateAsync(request.PlayerBId, request.PlayerBName, scope, ct);
+
+            var (deltaA, deltaB) = EloCalculator.Calculate(a.Value, a.GamesPlayed, b.Value, b.GamesPlayed, request.Outcome);
+
+            AddChange(request.MatchId, a, deltaA, scoreA, scope, now);
+            AddChange(request.MatchId, b, deltaB, 1 - scoreA, scope, now);
+
+            if (scope == Overall)
             {
-                return await TryApplyAsync(request, ct);
-            }
-            catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
-            {
-                logger.LogInformation("Конфликт версий при расчёте рейтинга матча {MatchId}, попытка {Attempt}",
-                    request.MatchId, attempt);
-                db.ChangeTracker.Clear();
-            }
-            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
-            {
-                // Параллельный обработчик уже применил этот матч
-                db.ChangeTracker.Clear();
-                return await ExistingResultAsync(request, ct)
-                    ?? throw new InvalidOperationException("Нарушение уникальности без существующих записей.");
+                (overallDeltaA, overallDeltaB) = (deltaA, deltaB);
             }
         }
+
+        await db.SaveChangesAsync(ct);
+
+        foreach (var scope in scopes)
+        {
+            await cache.InvalidateAsync(scope, ct);
+        }
+
+        return new MatchRatingResult(request.MatchId, overallDeltaA, overallDeltaB, AlreadyApplied: false);
     }
 
     /// <summary>Откатывает изменения рейтинга по матчу (компенсация саги). Идемпотентно.</summary>
@@ -197,46 +208,6 @@ public sealed class RatingService(
             history);
     }
 
-    private async Task<MatchRatingResult> TryApplyAsync(ApplyMatchRequest request, CancellationToken ct)
-    {
-        var existing = await ExistingResultAsync(request, ct);
-        if (existing is not null)
-        {
-            return existing;
-        }
-
-        var seasonId = request.SeasonId ?? await CurrentSeasonIdAsync(ct);
-        Guid[] scopes = seasonId is { } season ? [Overall, season] : [Overall];
-        var scoreA = EloCalculator.ScoreOfA(request.Outcome);
-        var now = timeProvider.GetUtcNow();
-        var (overallDeltaA, overallDeltaB) = (0, 0);
-
-        foreach (var scope in scopes)
-        {
-            var a = await GetOrCreateAsync(request.PlayerAId, request.PlayerAName, scope, ct);
-            var b = await GetOrCreateAsync(request.PlayerBId, request.PlayerBName, scope, ct);
-
-            var (deltaA, deltaB) = EloCalculator.Calculate(a.Value, a.GamesPlayed, b.Value, b.GamesPlayed, request.Outcome);
-
-            AddChange(request.MatchId, a, deltaA, scoreA, scope, now);
-            AddChange(request.MatchId, b, deltaB, 1 - scoreA, scope, now);
-
-            if (scope == Overall)
-            {
-                (overallDeltaA, overallDeltaB) = (deltaA, deltaB);
-            }
-        }
-
-        await db.SaveChangesAsync(ct);
-
-        foreach (var scope in scopes)
-        {
-            await cache.InvalidateAsync(scope, ct);
-        }
-
-        return new MatchRatingResult(request.MatchId, overallDeltaA, overallDeltaB, AlreadyApplied: false);
-    }
-
     private async Task<MatchRatingResult?> ExistingResultAsync(ApplyMatchRequest request, CancellationToken ct)
     {
         var changes = await db.RatingChanges.AsNoTracking()
@@ -295,7 +266,4 @@ public sealed class RatingService(
     private static RatingValueDto ToDto(PlayerRating r) => new(
         r.SeasonId == Overall ? null : r.SeasonId,
         r.Value, r.GamesPlayed, r.Wins, r.Draws, r.Losses);
-
-    private static bool IsUniqueViolation(DbUpdateException ex) =>
-        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

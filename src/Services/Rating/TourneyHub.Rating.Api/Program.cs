@@ -1,7 +1,10 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using TourneyHub.Rating.Api.Application;
 using TourneyHub.Rating.Api.Data;
 using TourneyHub.ServiceDefaults;
+using TourneyHub.Messaging;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +17,7 @@ var redisConnectionString = builder.Configuration["Redis:ConnectionString"]
     ?? throw new InvalidOperationException("Redis:ConnectionString не задан.");
 
 builder.Services.AddDbContext<RatingDbContext>(options => options.UseNpgsql(connectionString));
+builder.AddMessaging<RatingDbContext>(bus => bus.AddConsumers(typeof(Program).Assembly));
 builder.Services.AddStackExchangeRedisCache(options =>
 {
     options.Configuration = redisConnectionString;
