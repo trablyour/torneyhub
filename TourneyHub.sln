@@ -45,6 +45,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TourneyHub.ServiceDefaults.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TourneyHub.Identity.Tests", "tests\TourneyHub.Identity.Tests\TourneyHub.Identity.Tests.csproj", "{A480EB3F-1048-43C5-9083-BD5AE7CFDBC0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TourneyHub.Rating.Tests", "tests\TourneyHub.Rating.Tests\TourneyHub.Rating.Tests.csproj", "{E5DC4C1D-D99E-4A16-BA26-5960828C2365}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -175,6 +177,18 @@ Global
 		{A480EB3F-1048-43C5-9083-BD5AE7CFDBC0}.Release|x64.Build.0 = Release|Any CPU
 		{A480EB3F-1048-43C5-9083-BD5AE7CFDBC0}.Release|x86.ActiveCfg = Release|Any CPU
 		{A480EB3F-1048-43C5-9083-BD5AE7CFDBC0}.Release|x86.Build.0 = Release|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Debug|x64.Build.0 = Debug|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Debug|x86.Build.0 = Debug|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Release|x64.ActiveCfg = Release|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Release|x64.Build.0 = Release|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Release|x86.ActiveCfg = Release|Any CPU
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -199,5 +213,6 @@ Global
 		{DE474413-CC85-4507-91A9-BFA5D92CE10F} = {6306A8FB-679E-111F-6585-8F70E0EE6013}
 		{22FDAAA8-D236-4434-B40D-DF76406D7D0B} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{A480EB3F-1048-43C5-9083-BD5AE7CFDBC0} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{E5DC4C1D-D99E-4A16-BA26-5960828C2365} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
