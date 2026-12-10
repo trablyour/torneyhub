@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using Serilog.Formatting.Compact;
+using System.Text.Json.Serialization;
 
 namespace TourneyHub.ServiceDefaults;
 
@@ -95,7 +96,8 @@ public static class ServiceDefaultsExtensions
             });
 
         builder.Services.AddAuthorization();
-        builder.Services.AddControllers();
+        builder.Services.AddControllers()
+            .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddOpenApi(options =>
             options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
 
