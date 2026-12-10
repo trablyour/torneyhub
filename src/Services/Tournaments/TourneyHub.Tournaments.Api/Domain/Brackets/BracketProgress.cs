@@ -45,12 +45,19 @@ public static class BracketProgress
             throw new BracketException("Соперники в паре ещё не определены.");
         }
 
+        // Все проверки — до изменений: при ошибке сетка остаётся нетронутой
+        var next = FindNext(pairings, pairing);
+        if (next is { Status: PairingStatus.Completed })
+        {
+            throw new BracketException("Следующий матч уже сыгран — сетку изменить нельзя.");
+        }
+
         pairing.ScoreA = scoreA;
         pairing.ScoreB = scoreB;
         pairing.WinnerId = scoreA > scoreB ? pairing.PlayerAId : scoreB > scoreA ? pairing.PlayerBId : null;
         pairing.Status = PairingStatus.Completed;
 
-        var next = MoveWinnerForward(pairings, pairing);
+        next = MoveWinnerForward(pairings, pairing);
         return next is { Status: PairingStatus.Scheduled } ? [next] : [];
     }
 
@@ -62,7 +69,7 @@ public static class BracketProgress
             return null;
         }
 
-        var next = pairings.Single(p => p.Round == pairing.Round + 1 && p.Position == pairing.NextPosition);
+        var next = FindNext(pairings, pairing)!;
 
         if (next.Status == PairingStatus.Completed)
         {
@@ -85,6 +92,11 @@ public static class BracketProgress
 
         return next;
     }
+
+    private static Pairing? FindNext(IList<Pairing> pairings, Pairing pairing) =>
+        pairing.NextPosition is null
+            ? null
+            : pairings.Single(p => p.Round == pairing.Round + 1 && p.Position == pairing.NextPosition);
 
     public static bool IsRoundCompleted(IEnumerable<Pairing> pairings, int round) =>
         pairings.Where(p => p.Round == round).All(p => p.Status == PairingStatus.Completed);
